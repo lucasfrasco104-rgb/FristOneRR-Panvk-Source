@@ -34,18 +34,29 @@
 #include <stdlib.h>
 
 
-/* On JM GPUs (Mali-G57 ...) behind kbase our AFBC path is slower than plain
- * tiled images (Far Cry 3: +2-3 FPS without it), so AFBC is off there unless
- * PANVK_AFBC=1. */
+/* AFBC on JM GPUs behind kbase.  Like FristOneRR 3.7.0 (read from its
+ * binary): on Valhall JM (arch 9: G57/G68/G77/G78) AFBC is ON by default and
+ * only PANVK_AFBC=0 turns it off; on Bifrost it stays off unless PANVK_AFBC
+ * is set explicitly.  The default for Valhall can be flipped at build time
+ * with -DPANVK_JM_AFBC_DEFAULT=0 (earlier builds had it off: it cost 2-3 FPS
+ * in Far Cry 3 but the RE4 briefcase screen is bandwidth bound). */
+#ifndef PANVK_JM_AFBC_DEFAULT
+#define PANVK_JM_AFBC_DEFAULT 1
+#endif
+
 static bool
-panvk_jm_afbc_enabled(void)
+panvk_jm_afbc_enabled(unsigned arch)
 {
-   static int on = -1;
-   if (on < 0) {
+   static int cfg = -1;
+   if (cfg < 0) {
       const char *e = getenv("PANVK_AFBC");
-      on = e && e[0] == '1';
+      cfg = e ? (e[0] != '0') : PANVK_JM_AFBC_DEFAULT;
    }
-   return on;
+   if (!cfg)
+      return false;
+   if (arch >= 9)
+      return true;
+   return getenv("PANVK_AFBC") != NULL;
 }
 bool
 panvk_image_can_use_afbc(
@@ -78,7 +89,7 @@ panvk_image_can_use_afbc(
    if (fmt == VK_FORMAT_R8_UNORM)
       return false; /* fontatlas4: DXVK font atlas stays linear */
 
-   return !PANVK_DEBUG(NO_AFBC) && (arch >= 10 || panvk_jm_afbc_enabled()) &&
+   return !PANVK_DEBUG(NO_AFBC) && (arch >= 10 || panvk_jm_afbc_enabled(arch)) &&
           !(usage &
             (VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_HOST_TRANSFER_BIT)) &&
           pan_query_afbc(&phys_dev->kmod.dev->props) &&
@@ -240,7 +251,7 @@ panvk_image_can_use_mod(struct panvk_image *image,
          return false; /* fontatlas5: DXVK font atlas stays linear */
 
       /* AFBC explicitly disabled. */
-      if (PANVK_DEBUG(NO_AFBC) || (arch < 10 && !panvk_jm_afbc_enabled()))
+      if (PANVK_DEBUG(NO_AFBC) || (arch < 10 && !panvk_jm_afbc_enabled(arch)))
          return false;
 
       /* Can't do AFBC if store/host copy is requested. */

@@ -27,6 +27,14 @@ overdraw such as the RE4 briefcase screen) overflowed the half heap. The
 hierarchy mask was also computed from the size of the whole heap while the pass
 only owned half of it.
 
+## AFBC (ported)
+
+3.7.0: on Valhall JM (arch 9) AFBC is ON by default (`PANVK_AFBC=0` turns it
+off); on Bifrost it needs `PANVK_AFBC` set explicitly. This tree had AFBC off
+on all JM (measured in Far Cry 3, -2-3 FPS). Now the default matches 3.7.0 and
+can be flipped at build time with `-DPANVK_JM_AFBC_DEFAULT=0`. CI variant `f`
+is the same build with AFBC off, for an A/B test on the briefcase screen.
+
 ## Early/late ZS
 
 - `PANVK_FORCE_EARLYZS`: in 3.7.0 it is `getenv ? (*e == '1') : 0`, an explicit

@@ -216,10 +216,9 @@ jobs:
 
           SPECS=(
             'a|release||35|'
-            'b|release|-fstack-protector-strong|35|'
             'c|release|-O2 -fstack-protector-strong|35|'
             'd|debugoptimized|-fstack-protector-strong|35|true'
-            'e|release|-fstack-protector-strong|24|'
+            'f|release|-DPANVK_JM_AFBC_DEFAULT=0|35|'
           )
           : > built.txt
           for spec in "${SPECS[@]}"; do
