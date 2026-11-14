@@ -24,7 +24,7 @@ Test in this order, one change at a time, on the briefcase screen:
 |---------------------|-----------------------------------------------------------|
 | `PANVK_OVERLAP=0`   | Turn off vertex/tiler overlap with the previous pass.     |
 | `PANVK_AFBC=1`      | Re-enable AFBC on JM (off by default since v67b).         |
-| `PANVK_TILER_HEAP_MB=1024` | Larger tiler heap (default 512, each overlap half is 256). |
+| `PANVK_TILER_HEAP_MB=512` | Smaller tiler heap (default 1024; with overlap there are two heaps of this size, grow-on-fault). |
 | `PANVK_FORCE_EARLYZS=1` | Debug only: force early ZS (expected to break discard). |
 
 If the glitch disappears with `PANVK_OVERLAP=0`, the cause is a missing

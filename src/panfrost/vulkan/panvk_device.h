@@ -71,6 +71,11 @@ struct panvk_device {
    } kmod;
 
    struct panvk_priv_bo *tiler_heap;
+   /* JM only: second full-size tiler heap.  When set, consecutive passes
+    * alternate between tiler_heap and tiler_heap2 so vertex/tiler work can
+    * overlap the previous pass's fragment job (PANVK_OVERLAP=0 or a failed
+    * allocation leaves it NULL: single heap, serialized passes). */
+   struct panvk_priv_bo *tiler_heap2;
    struct panvk_priv_bo *poly_heap;
    struct panvk_priv_bo *indirect_varying_buffer;
    struct panvk_priv_bo *sample_positions;

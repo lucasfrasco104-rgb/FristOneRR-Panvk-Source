@@ -599,20 +599,35 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
 
 #if PAN_ARCH <= 9
    {
-      uint64_t tiler_heap_mb = 512;
+      /* 1 GiB per heap (grow-on-fault, so only touched pages are committed),
+       * like FristOneRR 3.7.0.  The old 512 MiB split into two 256 MiB
+       * halves could run out on heavy passes (RE4 briefcase screen) which
+       * shows up as missing geometry and FPS drops. */
+      uint64_t tiler_heap_mb = 1024;
       const char *e = getenv("PANVK_TILER_HEAP_MB");
       if (e && atoi(e) >= 16 && atoi(e) <= 2048)
          tiler_heap_mb = atoi(e);
-      static int logged;
-      if (!logged++)
-         (void)0;
+      const uint64_t tiler_heap_size = tiler_heap_mb * 1024 * 1024;
+      const uint32_t tiler_heap_flags =
+         PAN_KMOD_BO_FLAG_NO_MMAP | PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT;
       result = panvk_priv_bo_create(
-         device, tiler_heap_mb * 1024 * 1024,
-         PAN_KMOD_BO_FLAG_NO_MMAP | PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT,
+         device, tiler_heap_size, tiler_heap_flags,
          VK_SYSTEM_ALLOCATION_SCOPE_DEVICE, &device->tiler_heap);
+      if (result != VK_SUCCESS)
+         goto err_free_priv_bos;
+
+      /* Second heap for pass overlap.  Optional: if it can't be allocated
+       * we keep working with one heap and serialized passes. */
+      const char *ov = getenv("PANVK_OVERLAP");
+      device->tiler_heap2 = NULL;
+      if (!(ov && ov[0] == '0')) {
+         struct panvk_priv_bo *heap2 = NULL;
+         if (panvk_priv_bo_create(device, tiler_heap_size, tiler_heap_flags,
+                                  VK_SYSTEM_ALLOCATION_SCOPE_DEVICE,
+                                  &heap2) == VK_SUCCESS)
+            device->tiler_heap2 = heap2;
+      }
    }
-   if (result != VK_SUCCESS)
-      goto err_free_priv_bos;
 
    result = panvk_priv_bo_create(
       device,
@@ -755,6 +770,7 @@ err_free_priv_bos:
    panvk_priv_bo_unref(device->sample_positions);
    panvk_priv_bo_unref(device->poly_heap);
    panvk_priv_bo_unref(device->indirect_varying_buffer);
+   panvk_priv_bo_unref(device->tiler_heap2);
    panvk_priv_bo_unref(device->tiler_heap);
    panvk_device_cleanup_mempools(device);
    vk_free(&device->vk.alloc, device->dump_region_size);
@@ -808,6 +824,7 @@ panvk_per_arch(destroy_device)(struct panvk_device *device,
    panvk_priv_bo_unref(device->tiler_oom.handlers_bo);
    panvk_priv_bo_unref(device->poly_heap);
    panvk_priv_bo_unref(device->indirect_varying_buffer);
+   panvk_priv_bo_unref(device->tiler_heap2);
    panvk_priv_bo_unref(device->tiler_heap);
    panvk_priv_bo_unref(device->sample_positions);
    panvk_device_cleanup_mempools(device);

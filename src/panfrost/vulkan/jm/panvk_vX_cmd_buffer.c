@@ -320,25 +320,28 @@ panvk_per_arch(cmd_prepare_tiler_context)(struct panvk_cmd_buffer *cmdbuf,
    tiler_desc =
       batch->tiler.ctx_descs.gpu + (pan_size(TILER_CONTEXT) * layer_idx);
 
+   /* Pick the tiler heap for this pass.  With two heaps (pass overlap) the
+    * passes alternate between them, each pass gets a whole heap. */
+   struct panvk_priv_bo *pass_heap = dev->tiler_heap;
+   batch->heap_half = 0;
+   if (dev->tiler_heap2) { /* v67b */
+      static unsigned next_heap;
+      batch->heap_half =
+         __atomic_fetch_add(&next_heap, 1, __ATOMIC_RELAXED) & 1;
+      if (batch->heap_half)
+         pass_heap = dev->tiler_heap2;
+   }
+
    pan_pack(&batch->tiler.heap_templ, TILER_HEAP, cfg) {
-      cfg.size = pan_kmod_bo_size(dev->tiler_heap->bo);
-      cfg.base = dev->tiler_heap->addr.dev;
-      cfg.bottom = dev->tiler_heap->addr.dev;
+      cfg.size = pan_kmod_bo_size(pass_heap->bo);
+      cfg.base = pass_heap->addr.dev;
+      cfg.bottom = pass_heap->addr.dev;
       cfg.top = cfg.base + cfg.size;
-      if (panvk_overlap_enabled()) { /* v67b */
-         static unsigned next_half;
-         batch->heap_half = __atomic_fetch_add(&next_half, 1, __ATOMIC_RELAXED) & 1;
-         const uint64_t half = (uint64_t)cfg.size / 2;
-         cfg.size = half;
-         cfg.base += batch->heap_half * half;
-         cfg.bottom = cfg.base;
-         cfg.top = cfg.base + half;
-      }
    }
 
    pan_pack(&batch->tiler.ctx_templ, TILER_CONTEXT, cfg) {
       cfg.hierarchy_mask = panvk_select_tiler_hierarchy_mask(
-         phys_dev, &cmdbuf->state.gfx, pan_kmod_bo_size(dev->tiler_heap->bo));
+         phys_dev, &cmdbuf->state.gfx, pan_kmod_bo_size(pass_heap->bo));
       cfg.fb_width = fb->width_px;
       cfg.fb_height = fb->height_px;
       cfg.heap = batch->tiler.heap_desc.gpu;

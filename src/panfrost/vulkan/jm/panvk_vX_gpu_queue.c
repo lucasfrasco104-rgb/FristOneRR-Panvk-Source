@@ -129,7 +129,7 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
              * (tessellation) must not start while the previous pass's
              * fragment job may still read what that heap holds, so it
              * keeps the fully serialized rule. */
-            const bool v67_ov = panvk_overlap_enabled() && batch->frag_jc.first_job &&
+            const bool v67_ov = dev->tiler_heap2 && batch->frag_jc.first_job &&
                                 !batch->poly_heap_reset &&
                                 !queue->in_dep && queue->frag_warmed_up; /* v67b */
             vtc_atom = kbase_kmod_job_submit_dep(dev->kmod.dev, batch->vtc_jc.first_job, vtc_core_req, bos, nr_bos,
@@ -199,7 +199,7 @@ panvk_queue_submit_batch(struct panvk_gpu_queue *queue,
                                              BASE_JD_REQ_FS, bos, nr_bos,
                                              vtc_atom ? vtc_atom : queue->last_any_atom,
                                              vtc_atom ? BASE_JD_DEP_TYPE_DATA : BASE_JD_DEP_TYPE_ORDER,
-                                             (panvk_overlap_enabled() && vtc_atom && !queue->in_dep)
+                                             (dev->tiler_heap2 && vtc_atom && !queue->in_dep)
                                                 ? queue->last_frag_atom : queue->in_dep, /* v67b */
                                              BASE_JD_DEP_TYPE_ORDER, false);
          assert(frag_atom);
@@ -388,7 +388,9 @@ panvk_per_arch(gpu_queue_submit)(struct vk_queue *vk_queue, struct vk_queue_subm
             bos[bo_idx++] = batch->blit.dst;
 
          if (batch->vtc_jc.first_tiler)
-            bos[bo_idx++] = dev->tiler_heap->bo;
+            bos[bo_idx++] = (dev->tiler_heap2 && batch->heap_half)
+                               ? dev->tiler_heap2->bo
+                               : dev->tiler_heap->bo;
 
          bos[bo_idx++] = dev->sample_positions->bo;
          assert(bo_idx == nr_bos);
